@@ -12,21 +12,25 @@ octos-dora-bridge      (SPEC ⇄ HTTP bridge: a dora node + FastAPI on :8769)
    │  dora cmd_request / cmd_response
    ▼
 nav-base-dora-node     ← THIS REPO (SPEC-VENDOR-NODE-V1 adapter)
-   │  dora topics: goal / cancel / cmd_vel  ↕  pose / status / obstacles
+   │  JSON over UDP 127.0.0.1:9999: Dora Nav's navigation interface v1
    ▼
-dora-nav stack         (real SLAM/planning/control)  — or fakes for sim
+Dora Nav               (its own dataflow and dora version: localization, planning,
+                        safety gate, chassis) — or fake_dora_nav for sim
 ```
 
 octos never learns anything about dora or the robot — it just calls HTTP tools. The
 **bridge** is the only translator. **nav-base-dora-node** is the per-robot adapter
-that turns SPEC verbs (`base.go_to_pose`, `localization.get_pose`, …) into dora topics
-that [dora-nav](https://github.com/bobdingAI/dora-nav) consumes.
+that turns SPEC verbs (`base.go_to_pose`, `localization.get_pose`, …) into requests on
+[Dora Nav](https://github.com/dora-rs/DORA_NAV)'s navigation interface v1 (its
+`docs/NAV_API.md`). nav-base and Dora Nav share no dataflow, so they need not share a
+dora version: the version rules below are for the octos dataflow (bridge + nav-base).
 
 Two milestones, do them in order:
 
-- **A — Simulation (no robot, no GPU):** fake localization + planner stand in for
-  dora-nav. Gets the whole octos→bridge→node path running and verified end-to-end.
-- **B — Real hardware:** swap the two fake nodes for dora-nav's real binaries.
+- **A — Simulation (no robot, no GPU):** `fake_dora_nav` (a toy navigation interface
+  v1 with a point robot) stands in for Dora Nav. Gets the whole octos→bridge→node path
+  running and verified end-to-end.
+- **B — Real hardware:** drop the fake; nav-base talks to the robot's Dora Nav.
 
 ---
 
@@ -99,8 +103,8 @@ The Python `dora-rs==0.2.6` gets installed by pip in §4 — keep both at 0.2.6.
 cd ~/octos-deploy
 git clone https://github.com/dorarobotics/octos-dora-bridge.git
 git clone https://github.com/dorarobotics/nav-base-dora-node.git   # THIS repo
-# dora-nav is only needed for Milestone B (real hardware):
-git clone https://github.com/bobdingAI/dora-nav.git
+# Dora Nav is only needed for Milestone B (real hardware), on the robot's computer:
+git clone https://github.com/dora-rs/DORA_NAV.git
 ```
 
 All repos are public — no auth needed.
@@ -140,9 +144,14 @@ pip show dora-rs | grep Version          # -> 0.2.6, matching the CLI
 
 ## 5. Milestone A — run the simulation and verify
 
-The shipped `dataflows/nav-base-bridge.yaml` wires four nodes: **bridge** (HTTP :8769)
-→ **nav_base** (this node) ← **fake_localization** + **fake_planner** (stand-ins for
-dora-nav). It needs no robot and no GPU.
+The shipped `dataflows/nav-base-bridge.yaml` wires **bridge** (HTTP :8769) →
+**nav_base** (this node) → **fake_dora_nav** (a stand-in for Dora Nav on
+127.0.0.1:9999, started armed). It needs no robot and no GPU.
+
+> **nav-base 0.2.** Bridge dataflows written for nav-base 0.1 wire `fake_localization`
+> and `fake_planner` to nav_base's `dora_nav_*` topics, which 0.2 no longer has. Replace
+> those two nodes with this repo's `examples/fake_dora_nav.py` (see
+> `examples/dataflow-standalone.yml`) and drop the `dora_nav_*` inputs and outputs.
 
 ```bash
 cd ~/octos-deploy/octos-dora-bridge
@@ -160,7 +169,8 @@ curl -fsS http://127.0.0.1:8769/tools | jq '.tools[].name'    # lists the verbs
 curl -fsS -X POST http://127.0.0.1:8769/tools/vendor.dora_nav.localization.get_pose \
   -H "Content-Type: application/json" -d '{"args":{}}'
 
-# Drive to a pose (returns OK once the goal is QUEUED — status is async):
+# Drive to a pose (returns OK once Dora Nav ACCEPTED the goal — completion is async,
+# watch nav_status in the state stream):
 curl -fsS -X POST http://127.0.0.1:8769/tools/vendor.dora_nav.base.go_to_pose \
   -H "Content-Type: application/json" \
   -d '{"args":{"pose":{"position":[2.0,0.0,0.0],"orientation":[0,0,0,1]},"control_source":"manual"}}'
@@ -178,10 +188,13 @@ Tear down with `Ctrl-C`, then `dora stop --grace 5 && dora destroy`.
 |---|---|
 | `vendor.dora_nav.base.go_to_pose` | `{"pose": {"position":[x,y,z], "orientation":[x,y,z,w]}}` |
 | `vendor.dora_nav.base.go_to_named` | `{"name": "kitchen"}` (resolved via `WAYPOINTS_PATH`) |
-| `vendor.dora_nav.base.set_velocity` | `{"linear": 0.3, "angular": 0.0}` (cancels active goal) |
-| `vendor.dora_nav.base.stop` | — (privileged; works during estop) |
-| `vendor.dora_nav.localization.get_pose` | — → `{"x","y","theta"}` |
-| `vendor.dora_nav.map.get_obstacles` | — |
+| `vendor.dora_nav.base.stop` | — (cancels the goal; privileged, works during estop) |
+| `vendor.dora_nav.localization.get_pose` | — → `{"x","y","theta","frame","age_s"}` |
+| `vendor.dora_nav.localization.set_initial_pose` | `{"pose": {"position":[x,y,z], "orientation":[x,y,z,w]}}` |
+
+`robot.estop` e-stops Dora Nav too; it stays stopped until released at the robot. There
+is no `set_velocity` or `get_obstacles` since 0.2: Dora Nav's navigation interface v1
+has neither. Details: `README.md`.
 
 ### Optional: watch it in a live viewer
 
@@ -231,35 +244,28 @@ octos chat
 
 ---
 
-## 7. Milestone B — real hardware (dora-nav)
+## 7. Milestone B — real hardware (Dora Nav)
 
-The sim's only fakes are `fake_localization` and `fake_planner`. To go live, replace
-those two nodes in a copy of `nav-base-bridge.yaml` with **dora-nav's real
-localization/planning/control nodes**, keeping the same topic names so this node's
-wiring is unchanged:
+Dora Nav runs on the robot's computer in its own dataflow, with its own dora version,
+set up per its own docs (robot profile, site and map, then its navigation dataflow).
+nav-base reaches it only through its navigation interface v1 on `127.0.0.1:9999`, so
+the octos dataflow (bridge + nav_base) runs on the same computer:
 
-| nav_base input | comes from (dora-nav) |
-|---|---|
-| `dora_nav_pose` | localization node's pose output |
-| `dora_nav_status` | planner's nav-status output |
-| `dora_nav_obstacles` | perception/obstacle output |
+1. Start Dora Nav's navigation dataflow and check that it localizes.
+2. **Arm it at the robot** with Dora Nav's operator tools. Applications cannot arm it
+   or release its e-stop; until it is armed, `go_to_pose` answers `VENDOR_ERROR` with
+   `data.dora_nav_result: "not_armed"`.
+3. In a copy of `nav-base-bridge.yaml`, drop `fake_dora_nav` and set nav_base's env:
+   - `DORA_NAV_API=127.0.0.1:9999` — Dora Nav's application port (the default);
+   - `WAYPOINTS_PATH=load_path.yml` — YAML of named poses (map frame) for `go_to_named`;
+   - `HEARTBEAT_TIMEOUT_MS=1000` — the caller must send heartbeats during a goal; the
+     bridge does **not** yet pulse them automatically for non-zero timeouts. A lapse
+     cancels the goal and latches nav-base's estop.
+4. Bring the octos dataflow up as in §5 (`dora up` / `dora start … --attach`), check
+   `/healthz` and that `state.dora_nav.connected` is true, then drive via octos or curl.
 
-| nav_base output | goes to (dora-nav) |
-|---|---|
-| `dora_nav_goal` | planner goal input |
-| `dora_nav_cancel` | planner cancel input |
-| `dora_nav_cmd_vel` | base controller velocity input |
-
-Then set the node's env for real operation (in the dataflow YAML):
-
-- `MAP_PATH=/path/to/map` — **required on real hardware** (drop `NAV_FAKE_MAP`).
-- `WAYPOINTS_PATH=load_path.yml` — YAML of named poses for `go_to_named`.
-- `HEARTBEAT_TIMEOUT_MS=1000` — operator/LLM must send heartbeats; the bridge does
-  **not** yet pulse them automatically for non-zero timeouts.
-
-Build/run dora-nav per its own README (mapping → path file → localization → tracking).
-Bring up the combined dataflow exactly as in §5 (`dora up` / `dora start … --attach`),
-verify `/healthz`, then drive via octos or curl.
+nav-base off the robot (octos on another machine) is not covered yet: Dora Nav's Zenoh
+gateway for the same interface is the planned transport.
 
 ---
 
@@ -273,7 +279,9 @@ verify `/healthz`, then drive via octos or curl.
 | `venv` python not found / wrong site-packages | The venv must be at `octos-dora-bridge/bridge/.venv` (the `venv-python` wrapper hard-codes that path). |
 | `/healthz` never comes up | Read the dataflow log; check the bridge node didn't crash. Ensure port 8769 is free. |
 | `BRIDGE_TIMEOUT` on a call | No `cmd_response` in 30 s — long planning. Raise `CMD_TIMEOUT_S` on the bridge node. |
-| `VENDOR_ERROR` | dora-nav reported no path / blocked / localization lost — surface `msg`, replan. |
+| `VENDOR_ERROR`, `dora_nav_result: not_armed` / `estop_active` | Dora Nav is not armed, or its e-stop is latched: a person at the robot arms / releases it. |
+| `VENDOR_ERROR`, `dora_nav_result: unreachable` | Dora Nav does not answer on `DORA_NAV_API`: not running, wrong port, or nav-base not on the robot's computer. |
+| goal `ABORTED` in `state.nav_status` | Dora Nav found no path or made no progress (`state.dora_nav.goal.reason`) — surface it, replan. |
 | `CONTROLLER_BUSY` | Another caller holds the motion slot — `robot.release_control`, then retry. |
 | octos `init` hook fails | `/opt/octos-dora-bridge` path mismatch — symlink or edit `SKILL.md` (§6). |
 

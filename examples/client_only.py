@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mode C — typed Python types for nav-base state (no dora required).
 
-Real nav-base motion needs the full dora-nav stack; this example just exercises
-the typed surface.
+Real motion needs Dora Nav (or nav_base_node.fake_dora_nav); this example just
+exercises the typed surface.
 """
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ def main() -> None:
 
     fake_snap = {
         "robot_id": "nav-base-001",
-        "pose": {"x": 1.0, "y": 2.0, "theta": 0.0},
-        "nav_status": "idle",
-        "obstacles_count": 3,
+        "pose": {"x": 1.0, "y": 2.0, "theta": 0.0, "frame": "map", "age_s": 0.05},
+        "nav_status": "ACTIVE",
         "estopped": False,
         "estop_reason": None,
-        "controller_holder": None,
+        "controller_holder": "octos",
+        "dora_nav": {"connected": True, "armed": True, "estop": False},
     }
     state = NavState.from_snapshot(fake_snap)
     print(f"state: {state}")

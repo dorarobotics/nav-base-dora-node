@@ -1,58 +1,42 @@
 # Mode B: pure-dora standalone dataflow for nav-base-dora-node.
 #
-# Demonstrates nav_base_node in isolation — `fake_localization` and `fake_planner`
-# stand in for the real dora-nav nodes so the dataflow boots without a live
-# robot. Replace them with dora-nav's actual nodes when wiring real hardware.
+# Demonstrates nav_base_node in isolation — `fake_dora_nav` stands in for Dora Nav
+# (a toy navigation interface v1 on 127.0.0.1:9999) so the dataflow boots without a
+# robot. On a real robot, drop `fake_dora_nav`: Dora Nav runs in its own dataflow
+# (its own dora version) on the same machine and serves the same port.
 #
 # dora runs each node with its working directory set to THIS file's directory
 # (examples/), so the script args are bare filenames. Shell nodes require the
 # daemon to be started with DORA_ALLOW_SHELL_NODES=true.
 
 nodes:
+  - id: fake_dora_nav
+    path: shell
+    args: python fake_dora_nav.py
+    inputs:
+      tick: dora/timer/millis/1000
+
   - id: nav_base
     path: shell
     args: python -m nav_base_node
     env:
       ROBOT_ID: nav-base-demo
       WAYPOINTS_PATH: "waypoints.yaml"
-      HEARTBEAT_TIMEOUT_MS: "1000"
+      HEARTBEAT_TIMEOUT_MS: "3000"
+      DORA_NAV_API: "127.0.0.1:9999"
     inputs:
       cmd_request: cmd_driver/cmd_request
-      dora_nav_pose: fake_localization/pose
-      dora_nav_status: fake_planner/status
-      dora_nav_obstacles: fake_localization/obstacles
     outputs:
       - cmd_response
       - capabilities
       - state
       - safety_event
-      - dora_nav_goal
-      - dora_nav_cancel
-      - dora_nav_cmd_vel
-
-  - id: fake_localization
-    path: shell
-    args: python fake_localization.py
-    inputs:
-      tick: dora/timer/millis/500
-    outputs:
-      - pose
-      - obstacles
-
-  - id: fake_planner
-    path: shell
-    args: python fake_planner.py
-    inputs:
-      goal: nav_base/dora_nav_goal
-      cancel: nav_base/dora_nav_cancel
-    outputs:
-      - status
 
   - id: cmd_driver
     path: shell
     args: python cmd_driver.py
     inputs:
-      tick: dora/timer/millis/2000
+      tick: dora/timer/millis/1000
     outputs:
       - cmd_request
 

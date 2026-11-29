@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nav-base-dora-node"
-version = "0.1.0"
-description = "SPEC-VENDOR-NODE-V1 dora node bridging dora-nav (navigation, localization, map) to octos"
+version = "0.2.0"
+description = "SPEC-VENDOR-NODE-V1 dora node bridging Dora Nav (navigation interface v1) to octos"
 requires-python = ">=3.10"
 dependencies = [
   "dora-rs>=0.2.1,<0.5",

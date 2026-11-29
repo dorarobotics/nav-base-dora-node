@@ -14,5 +14,5 @@ class Pose2D:
         return {"x": self.x, "y": self.y, "theta": self.theta}
 
     @classmethod
-    def from_dict(cls, d: dict[str, float]) -> "Pose2D":
+    def from_dict(cls, d: dict[str, float]) -> Pose2D:
         return cls(x=float(d["x"]), y=float(d["y"]), theta=float(d["theta"]))
