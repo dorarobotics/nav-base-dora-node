@@ -42,15 +42,15 @@ Two milestones, do them in order:
 | Python | **3.10** (3.10–3.12 OK). conda/miniforge or `venv`. |
 | Rust toolchain | `cargo` — only if building octos from source (see §1). |
 | `git`, `curl`, `jq` | for cloning, health checks, inspecting tool JSON. |
-| dora CLI **and** Python `dora-rs` | **both pinned to the same minor — use 0.2.6.** See §2. This is the #1 source of failure. |
+| dora CLI **and** Python `dora-rs` | **both the same release — 1.0.1, what octos-dora-bridge pins.** See §2. This is the #1 source of failure. |
 
 > ⚠️ **The single most important rule.** The dora **CLI/daemon** and the Python
 > **`dora-rs`** package share a wire protocol that is **not stable across versions**.
-> Both must come from the same minor release. This repo and the bridge pin
-> `dora-rs>=0.2.1,<0.3`; **use 0.2.6 on both sides.** A mismatch fails at node
-> registration with errors like `message format v0.5.0 is not compatible with
-> expected message format v0.2.1` or `unknown variant 'socket_addr'`.
-> **0.3.x is not supported** — the bridge's background sends hit `Already borrowed`.
+> Both must come from the same release: the bridge pins `dora-rs==1.0.1` (its
+> `runtime` extra), and nav-base takes any `dora-rs` from 0.2.1 on, so **use 1.0.1 on
+> both sides.** A mismatch fails at node registration with errors like `message format
+> v0.5.0 is not compatible with expected message format v0.2.1` or `unknown variant
+> 'socket_addr'`. Dora Nav, in its own dataflow, keeps whatever version it runs.
 
 ---
 
@@ -86,14 +86,13 @@ or point it at a local Ollama. Not needed for the HTTP/curl path in §5.
 ## 2. Install the dora CLI (version-matched)
 
 ```bash
-cargo install dora-cli --locked --version 0.2.6      # or grab the 0.2.6 release binary
-dora --version                                        # MUST report 0.2.6
+pip install "dora-rs-cli==1.0.1"     # in the venv of §4 (or any venv on PATH)
+dora --version                       # MUST report 1.0.1
 ```
 
-The Python `dora-rs==0.2.6` gets installed by pip in §4 — keep both at 0.2.6.
-
-> Note: the epyc reference box runs a **custom 0.2.1** build; a stock 0.2.6 on both
-> sides is the recommended, reproducible combination for a fresh machine.
+The Python `dora-rs==1.0.1` comes with the bridge's `runtime` extra in §4 — keep both at
+1.0.1. On aarch64 with CPython 3.10, PyPI has no 1.0.1 wheel: install the bridge's vendored
+wheel first (its `vendor/wheels/README.md`).
 
 ---
 
@@ -122,8 +121,9 @@ cd ~/octos-deploy/octos-dora-bridge/bridge
 python3 -m venv .venv && source .venv/bin/activate
 pip install --upgrade pip
 
-# Installs the bridge + pulls nav-base-dora-node (the `robots.nav-base` extra):
-pip install -e ".[dev,robots.nav-base]"
+# Installs the bridge, dora-rs 1.0.1 (the `runtime` extra) and nav-base-dora-node
+# (the `robots.nav-base` extra):
+pip install -e ".[dev,runtime,robots.nav-base]"
 ```
 
 > **Developing against your local nav-base clone?** The `robots.nav-base` extra pulls
@@ -137,7 +137,7 @@ Confirm both packages and dora are present in the venv:
 
 ```bash
 python -c "import nav_base_node, octos_spec_bridge, dora; print('ok')"
-pip show dora-rs | grep Version          # -> 0.2.6, matching the CLI
+pip show dora-rs | grep Version          # -> 1.0.1, matching the CLI
 ```
 
 ---
@@ -273,9 +273,8 @@ gateway for the same interface is the planned transport.
 
 | Symptom | Cause / fix |
 |---|---|
-| `message format vX not compatible with vY` at startup | CLI vs Python `dora-rs` minor mismatch. Pin **both** to 0.2.6 (§2, §4). |
-| `unknown variant 'socket_addr'` / `no variant of enum NodeKind` | Same version mismatch, or a non-0.2.x CLI. |
-| `RuntimeError: Already borrowed` | You're on dora **0.3.x** — unsupported. Drop to 0.2.6. |
+| `message format vX not compatible with vY` at startup | CLI vs Python `dora-rs` mismatch. Use 1.0.1 for **both** (§2, §4). |
+| `unknown variant 'socket_addr'` / `no variant of enum NodeKind` | Same version mismatch (a stale 0.2.x / 0.4.x CLI on PATH). |
 | `venv` python not found / wrong site-packages | The venv must be at `octos-dora-bridge/bridge/.venv` (the `venv-python` wrapper hard-codes that path). |
 | `/healthz` never comes up | Read the dataflow log; check the bridge node didn't crash. Ensure port 8769 is free. |
 | `BRIDGE_TIMEOUT` on a call | No `cmd_response` in 30 s — long planning. Raise `CMD_TIMEOUT_S` on the bridge node. |
@@ -294,8 +293,7 @@ gateway for the same interface is the planned transport.
 git clone https://github.com/dorarobotics/octos-dora-bridge.git
 git clone https://github.com/dorarobotics/nav-base-dora-node.git
 cd octos-dora-bridge/bridge && python3 -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev,robots.nav-base]"
-cargo install dora-cli --locked --version 0.2.6
+pip install -e ".[dev,runtime,robots.nav-base]" "dora-rs-cli==1.0.1"
 
 # every run (sim)
 cd octos-dora-bridge && dora up && dora start dataflows/nav-base-bridge.yaml --attach

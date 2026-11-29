@@ -217,18 +217,25 @@ class FakeDoraNav:
             g = self.goal
             if g is None or g["state"] != "ACTIVE" or not self.armed or self.estop:
                 return
-            dx, dy = g["x"] - self.x, g["y"] - self.y
-            dist = math.hypot(dx, dy)
-            reach = self.speed_mps * max(0.0, dt)
-            if dist <= reach:
-                self.x, self.y = g["x"], g["y"]
-                if g["yaw"] is not None:
-                    self.yaw = g["yaw"]
+            if self.drive(g, max(0.0, dt)):
                 self.goal = {**g, "state": "SUCCEEDED", "reason": ""}
-            else:
-                self.x += dx / dist * reach
-                self.y += dy / dist * reach
-                self.yaw = math.atan2(dy, dx)
+
+    def drive(self, goal: dict[str, Any], dt: float) -> bool:
+        """Move ``x``, ``y``, ``yaw`` ``dt`` seconds toward ``goal`` (``x``, ``y``, ``yaw`` or
+        None); True once it has arrived. Here: straight at ``speed_mps``, the goal's yaw on
+        arrival. Override it for other kinematics; it runs with the lock held."""
+        dx, dy = goal["x"] - self.x, goal["y"] - self.y
+        dist = math.hypot(dx, dy)
+        reach = self.speed_mps * dt
+        if dist <= reach:
+            self.x, self.y = goal["x"], goal["y"]
+            if goal["yaw"] is not None:
+                self.yaw = goal["yaw"]
+            return True
+        self.x += dx / dist * reach
+        self.y += dy / dist * reach
+        self.yaw = math.atan2(dy, dx)
+        return False
 
 
 def main(argv: list[str] | None = None) -> int:

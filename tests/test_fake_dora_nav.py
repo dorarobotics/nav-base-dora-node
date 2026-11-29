@@ -82,3 +82,22 @@ def test_garbage_is_a_bad_request():
     fake = _fake()
     assert fake.handle_raw(b"{nope")["result"] == "bad_request"
     assert fake.handle({"cmd": "fly"})["result"] == "bad_request"
+
+
+def test_drive_is_the_kinematics_hook():
+    """A subclass swaps the motion model; the interface around it stays."""
+
+    class Teleport(FakeDoraNav):
+        def drive(self, goal, dt):
+            self.x, self.y = goal["x"], goal["y"]
+            return True
+
+    fake = Teleport(auto_step=False)
+    fake.stop()
+    fake.handle({"cmd": "goal", "id": "a", "x": 3.0, "y": -1.0})
+    fake.step(0.01)
+    assert (fake.x, fake.y, fake.goal["state"]) == (3.0, -1.0, "SUCCEEDED")
+    fake.handle({"cmd": "goal", "id": "b", "x": 5.0, "y": 0.0})
+    fake.handle({"cmd": "estop"})
+    fake.step(0.01)  # no drive while e-stopped
+    assert (fake.x, fake.goal["state"]) == (3.0, "CANCELED")

@@ -8,7 +8,9 @@ version = "0.2.0"
 description = "SPEC-VENDOR-NODE-V1 dora node bridging Dora Nav (navigation interface v1) to octos"
 requires-python = ">=3.10"
 dependencies = [
-  "dora-rs>=0.2.1,<0.5",
+  # Only Node() and its event stream are used, so any dora-rs from 0.2.1 on works
+  # (tested with 1.1.0); the octos bridge runs 1.0.1. Dora Nav keeps its own version.
+  "dora-rs>=0.2.1",
   "pyarrow>=14",
   "pyyaml>=6",
 ]
