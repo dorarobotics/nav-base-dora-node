@@ -30,3 +30,13 @@ def planar_pose(pose: Any) -> tuple[float, float, float]:
     # Scale-free form: an unnormalized quaternion gives the same yaw.
     yaw = math.atan2(2.0 * (qw * qz + qx * qy), qw * qw + qx * qx - qy * qy - qz * qz)
     return x, y, yaw
+
+
+def waypoint_pose(wp: Any) -> tuple[float, float, float]:
+    """A named waypoint: the SPEC pose shape, or the flat ``{x, y, theta}`` (or ``yaw``)
+    of older ``load_path.yml`` files."""
+    if isinstance(wp, dict) and "position" not in wp and "x" in wp and "y" in wp:
+        heading = wp.get("theta", wp.get("yaw", 0.0))
+        x, y, yaw = _numbers([wp["x"], wp["y"], heading], 3, "x, y, theta")
+        return x, y, yaw
+    return planar_pose(wp)

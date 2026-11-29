@@ -175,3 +175,17 @@ def test_no_set_velocity_verb():
     out = n.dispatch("vendor.dora_nav.base.set_velocity", {"linear": 0.3, "angular": 0.0})
     assert out["code"] == "INVALID_PARAMS"
     assert "unknown verb" in out["msg"]
+
+
+def test_go_to_named_takes_flat_waypoints(tmp_path):
+    n, b = _named_node(tmp_path, "kitchen: { x: 2.0, y: 1.0, theta: 1.5 }\ndock: { x: 0, y: 0 }\n")
+    assert n.dispatch("vendor.dora_nav.base.go_to_named", {"name": "kitchen"})["ok"] is True
+    assert n.dispatch("vendor.dora_nav.base.go_to_named", {"name": "dock"})["ok"] is True
+    assert b.goals == [(2.0, 1.0, 1.5), (0.0, 0.0, 0.0)]
+
+
+def test_go_to_named_rejects_a_bad_flat_waypoint(tmp_path):
+    n, b = _named_node(tmp_path, "attic: { x: up, y: 1.0 }\n")
+    out = n.dispatch("vendor.dora_nav.base.go_to_named", {"name": "attic"})
+    assert out["code"] == "INVALID_PARAMS"
+    assert b.goals == []

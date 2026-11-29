@@ -31,7 +31,7 @@ released at the robot.
 | Verb | Dora Nav | Behaviour |
 |---|---|---|
 | `vendor.dora_nav.base.go_to_pose` `{"pose": {"position": [x,y,z], "orientation": [x,y,z,w]}}` | `goal` (x, y, yaw) | OK = Dora Nav accepted the goal (`data.goal_id`). Refused → `VENDOR_ERROR` with `data.dora_nav_result` (`not_armed`, `estop_active`, `gate_unknown`, `unreachable`, ...). Completion: watch `state.nav_status`. |
-| `vendor.dora_nav.base.go_to_named` `{"name": "..."}` | `goal` | the pose comes from `WAYPOINTS_PATH` |
+| `vendor.dora_nav.base.go_to_named` `{"name": "..."}` | `goal` | the pose comes from `WAYPOINTS_PATH` (the SPEC pose shape, or a flat `{x, y, theta}`) |
 | `vendor.dora_nav.base.stop` | `cancel` | the goal ends `CANCELED`, the base stops, Dora Nav stays armed; works during estop |
 | `robot.estop` `{"reason": "..."}` | `estop` | nav-base latches its estop; Dora Nav stops and disarms until released at the robot |
 | `vendor.dora_nav.localization.get_pose` | status `pose` | `{"x", "y", "theta", "frame", "age_s"}`; an error when Dora Nav's pose is stale or Dora Nav does not answer |

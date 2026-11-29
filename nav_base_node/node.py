@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from nav_base_node._pose import planar_pose
+from nav_base_node._pose import planar_pose, waypoint_pose
 from nav_base_node._watchdog import HeartbeatWatchdog
 from nav_base_node.controller_guard import ControllerBusy, ControllerGuard
 from nav_base_node.dora_nav_api import TERMINAL_STATES
@@ -255,7 +255,7 @@ class NavBaseNode:
                 "msg": f"waypoints file not found: {self.waypoints_path}",
             }
         try:
-            x, y, yaw = planar_pose(wp.lookup(name))
+            x, y, yaw = waypoint_pose(wp.lookup(name))
         except KeyError as e:
             return {"ok": False, "code": "INVALID_PARAMS", "msg": str(e)}
         except ValueError as e:
