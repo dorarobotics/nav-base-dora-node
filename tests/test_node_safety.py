@@ -1,7 +1,11 @@
 import time
 
+from nav_base_node.nav_bridge import NavReply
 from nav_base_node.node import NavBaseNode
 from tests.fakes import FakeNavBridge
+
+GO = "vendor.dora_nav.base.go_to_pose"
+POSE = {"position": [1.0, 0.0, 0.0], "orientation": [0, 0, 0, 1]}
 
 
 def _node():
@@ -46,37 +50,61 @@ def test_heartbeat_timeout_emits_safety_event():
     assert events[0]["kind"] == "heartbeat_timeout"
 
 
-def test_estop_actively_stops_the_base():
-    """estop must not just latch — it cancels the goal and commands zero velocity."""
+def test_estop_estops_dora_nav():
+    """estop must not just latch — Dora Nav is e-stopped too."""
     b = FakeNavBridge()
     n = NavBaseNode(robot_id="nav-base-test", nav_bridge=b)
     n.install_common_verbs()
     n.install_motion_verbs()
-    # Base is moving toward a goal.
-    n.dispatch(
-        "vendor.dora_nav.base.go_to_pose",
-        {"pose": {"position": [1.0, 0.0, 0.0], "orientation": [0, 0, 0, 1]},
-         "control_source": "c"},
-    )
-    n.dispatch("robot.estop", {"reason": "manual"})
-    assert b.pending_cancels >= 1
-    assert {"linear": 0.0, "angular": 0.0} in b.pending_cmd_vels
+    n.dispatch(GO, {"pose": POSE, "control_source": "c"})
+    out = n.dispatch("robot.estop", {"reason": "manual"})
+    assert out == {"ok": True, "code": "0"}
+    assert b.estops == 1
+    assert n.is_estopped is True
+    assert n._guard.holder is None  # the goal is over
+    assert n._watchdog._armed is False
 
 
-def test_watchdog_deadman_engages_estop_and_stops_base():
+def test_estop_reports_when_dora_nav_does_not_confirm():
+    b = FakeNavBridge()
+    b.reply = NavReply.unreachable("no reply from Dora Nav")
+    n = NavBaseNode(robot_id="nav-base-test", nav_bridge=b)
+    n.install_common_verbs()
+    out = n.dispatch("robot.estop", {"reason": "manual"})
+    assert out["ok"] is False
+    assert out["code"] == "VENDOR_ERROR"
+    assert out["data"] == {"dora_nav_result": "unreachable"}
+    # still latched, and still reported
+    assert n.is_estopped is True
+    assert [e["kind"] for e in n.drain_safety_events()] == ["estop"]
+
+
+def test_watchdog_deadman_engages_estop_and_cancels_the_goal():
     b = FakeNavBridge()
     n = NavBaseNode(robot_id="nav-base-test", nav_bridge=b, heartbeat_timeout_ms=20)
     n.install_common_verbs()
     n.install_motion_verbs()
     # Commanding motion arms the watchdog.
-    n.dispatch(
-        "vendor.dora_nav.base.go_to_pose",
-        {"pose": {"position": [1.0, 0.0, 0.0], "orientation": [0, 0, 0, 1]},
-         "control_source": "c"},
-    )
+    n.dispatch(GO, {"pose": POSE, "control_source": "c"})
     time.sleep(0.05)
-    n._watchdog.tick()  # the dora loop will call this periodically (node runtime — pending)
+    n._watchdog.tick()
     assert n.is_estopped is True
     assert n.estop_reason == "heartbeat_timeout"
-    assert {"linear": 0.0, "angular": 0.0} in b.pending_cmd_vels
+    # a controlled stop in Dora Nav (cancel), not an e-stop
+    assert (b.cancels, b.estops) == (1, 0)
+    assert n._guard.holder is None
     assert any(e["kind"] == "heartbeat_timeout" for e in n.drain_safety_events())
+
+
+def test_heartbeats_keep_the_goal_going():
+    b = FakeNavBridge()
+    n = NavBaseNode(robot_id="nav-base-test", nav_bridge=b, heartbeat_timeout_ms=60)
+    n.install_common_verbs()
+    n.install_motion_verbs()
+    n.dispatch(GO, {"pose": POSE, "control_source": "c"})
+    for _ in range(4):
+        time.sleep(0.03)
+        n.dispatch("robot.heartbeat", {})
+        n._watchdog.tick()
+    assert n.is_estopped is False
+    assert b.cancels == 0

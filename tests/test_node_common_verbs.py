@@ -65,6 +65,9 @@ def test_get_capabilities_returns_spec_advert_shape():
     assert "robot.heartbeat" in verbs
     assert all("safety_tier" in cmd for cmd in data["commands"])
     assert "state" in data["streams"]
+    # where octos-dora-bridge's heartbeat runner reads it
+    assert data["safety"] == {"heartbeat_timeout_ms": 1000}
+    assert data["heartbeat_timeout_ms"] == 1000
 
 
 def test_dispatch_bad_args_returns_invalid_params():

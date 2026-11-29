@@ -26,17 +26,17 @@ def test_full_install_sequence():
     n.install_common_verbs()
     n.install_motion_verbs()
     n.install_localization_verbs()
-    n.install_map_verbs()
     caps = n.dispatch("robot.get_capabilities", {})
     verbs = {cmd["verb"] for cmd in caps["data"]["commands"]}
-    expected = {
+    assert verbs == {
         "robot.heartbeat", "robot.estop", "robot.release_control",
         "robot.get_capabilities",
         "vendor.dora_nav.base.go_to_pose",
         "vendor.dora_nav.base.go_to_named",
-        "vendor.dora_nav.base.set_velocity",
         "vendor.dora_nav.base.stop",
         "vendor.dora_nav.localization.get_pose",
-        "vendor.dora_nav.map.get_obstacles",
+        "vendor.dora_nav.localization.set_initial_pose",
     }
-    assert expected.issubset(verbs)
+    # Dora Nav's navigation interface v1 has no velocity command and no obstacle list.
+    assert "vendor.dora_nav.base.set_velocity" not in verbs
+    assert "vendor.dora_nav.map.get_obstacles" not in verbs

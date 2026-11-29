@@ -1,4 +1,4 @@
-from nav_base_node.controller_guard import ControllerGuard, ControllerBusy
+from nav_base_node.controller_guard import ControllerBusy, ControllerGuard
 
 
 def test_first_caller_gets_slot():
