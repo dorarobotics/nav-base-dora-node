@@ -182,7 +182,10 @@ class NavBaseNode:
 
         Commands are a list of ``{"verb", "safety_tier"}`` objects — the shape the
         octos bridge consumes (it reads ``advert["commands"][*]["verb"]``). A flat
-        verb-name list is NOT recognized by the bridge.
+        verb-name list is NOT recognized by the bridge. The bridge's heartbeat runner
+        reads ``advert["safety"]["heartbeat_timeout_ms"]`` and, when it is > 0, keeps
+        the deadman alive at half that period; the top-level copy is kept for older
+        readers.
         """
         return {
             "spec_version": "1.0.0",
@@ -190,6 +193,7 @@ class NavBaseNode:
             "model": "base",
             "robot_id": self.robot_id,
             "heartbeat_timeout_ms": self.heartbeat_timeout_ms,
+            "safety": {"heartbeat_timeout_ms": self.heartbeat_timeout_ms},
             "commands": [
                 {"verb": verb, "safety_tier": "emergency_override"}
                 for verb in sorted(self._verbs.keys())
